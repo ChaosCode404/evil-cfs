@@ -1,0 +1,142 @@
+name: Manual survey server test
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_owned_target:
+        description: Confirm this is a server you own or are authorized to test
+        required: true
+        type: boolean
+        default: false
+      order_start:
+        description: First order number in the inclusive range
+        required: true
+        type: number
+      order_end:
+        description: Last order number in the inclusive range (maximum 500 rows)
+        required: true
+        type: number
+      survey_code:
+        description: Numeric test survey code
+        required: true
+        type: string
+      visit_date:
+        description: Visit date for the highest order number (YYYY-MM-DD)
+        required: true
+        type: string
+      latest_order_time:
+        description: Time for the highest order number (24-hour HH:MM)
+        required: true
+        type: string
+      rating:
+        description: Shared rating from 1 to 5
+        required: true
+        default: 4
+        type: number
+      workers:
+        description: Parallel browser count (1 to 10)
+        required: true
+        default: 10
+        type: number
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-survey-server-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  batch-test:
+    name: Run bounded batch
+    runs-on: ubuntu-latest
+    environment: survey-test
+    timeout-minutes: 360
+    env:
+      CONFIRM_OWNED_TARGET: ${{ inputs.confirm_owned_target }}
+      EXPECTED_HOST: ${{ vars.SURVEY_TEST_HOST }}
+      ORDER_START: ${{ inputs.order_start }}
+      ORDER_END: ${{ inputs.order_end }}
+      SURVEY_CODE: ${{ inputs.survey_code }}
+      VISIT_DATE: ${{ inputs.visit_date }}
+      LATEST_ORDER_TIME: ${{ inputs.latest_order_time }}
+      RATING: ${{ inputs.rating }}
+      WORKERS: ${{ inputs.workers }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Playwright and Edge
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps msedge
+
+      - name: Validate target and inputs
+        run: |
+          python - <<'PY'
+          import ast
+          import os
+          from datetime import datetime
+          from pathlib import Path
+          from urllib.parse import urlparse
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          require(os.environ["CONFIRM_OWNED_TARGET"].lower() == "true",
+                  "Confirm that you own or are authorized to test this target.")
+          expected_host = os.environ.get("EXPECTED_HOST", "").strip().lower().rstrip(".")
+          require(expected_host, "Set the survey-test environment variable SURVEY_TEST_HOST first.")
+          require(expected_host != "example.com" and not expected_host.endswith(".example.com"),
+                  "The test host must not be an example.com placeholder.")
+
+          source = ast.parse(Path("submit_surveys.py").read_text(encoding="utf-8"))
+          survey_url = None
+          for node in source.body:
+              if isinstance(node, ast.Assign) and any(
+                  isinstance(target, ast.Name) and target.id == "SURVEY_URL"
+                  for target in node.targets
+              ):
+                  survey_url = ast.literal_eval(node.value)
+                  break
+          require(isinstance(survey_url, str), "Could not read SURVEY_URL from submit_surveys.py.")
+          parsed_url = urlparse(survey_url)
+          require(parsed_url.scheme == "https" and parsed_url.hostname,
+                  "SURVEY_URL must be an HTTPS URL with a hostname.")
+          actual_host = parsed_url.hostname.lower().rstrip(".")
+          require(actual_host == expected_host,
+                  "SURVEY_URL host must exactly match the survey-test SURVEY_TEST_HOST variable.")
+
+          order_start = int(os.environ["ORDER_START"])
+          order_end = int(os.environ["ORDER_END"])
+          count = order_end - order_start + 1
+          require(order_start > 0 and count > 0, "Enter a positive, ascending inclusive order range.")
+          require(count <= 500, "A manual run is limited to 500 generated rows.")
+          require(os.environ["SURVEY_CODE"].isdigit(), "Survey code must contain digits only.")
+          datetime.strptime(os.environ["VISIT_DATE"], "%Y-%m-%d")
+          datetime.strptime(os.environ["LATEST_ORDER_TIME"], "%H:%M")
+          require(1 <= int(os.environ["RATING"]) <= 5, "Rating must be from 1 to 5.")
+          require(1 <= int(os.environ["WORKERS"]) <= 10, "Workers must be from 1 to 10.")
+          print(f"Validated {count} rows for the authorized host {actual_host}.")
+          PY
+
+      - name: Run batch
+        run: |
+          python submit_surveys.py \
+            --mode batch \
+            --order-start "$ORDER_START" \
+            --order-end "$ORDER_END" \
+            --survey-code "$SURVEY_CODE" \
+            --visit-date "$VISIT_DATE" \
+            --latest-order-time "$LATEST_ORDER_TIME" \
+            --rating "$RATING" \
+            --workers "$WORKERS"
+
