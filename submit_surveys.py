@@ -17,8 +17,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
 
-SURVEY_URL = "https://www.example.com"
-ORDER_NUMBER_PAGE_TIMEOUT_MS = 150_000
+SURVEY_URL = "https://www.mcdolistens.com/surveygma"
+ORDER_NUMBER_PAGE_TIMEOUT_MS = 170_000
 QUESTION_READY_TIMEOUT_MS = 50_000
 THANK_YOU_PAGE_TIMEOUT_MS = 90_000
 GENDER_LABELS = {
