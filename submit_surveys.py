@@ -663,6 +663,7 @@ def generate_batch_records(
     visit_date_text: str,
     start_time_text: str,
     rating: int,
+    recommendation: int,
     comment_pool: list[str],
 ) -> list[dict]:
     if order_start < 0 or order_end < order_start:
@@ -671,6 +672,8 @@ def generate_batch_records(
         raise ValueError("Survey code must contain digits only.")
     if not 1 <= rating <= 5:
         raise ValueError("The shared rating must be from 1 to 5.")
+    if not 1 <= recommendation <= 10:
+        raise ValueError("The shared recommendation score must be from 1 to 10.")
     try:
         visit_date = date.fromisoformat(visit_date_text)
         first_time = datetime.strptime(start_time_text, "%H:%M").time()
@@ -695,7 +698,7 @@ def generate_batch_records(
             "order_accurate": True,
             "problems": False,
             "problem_details": "",
-            "recommendation": random.randint(7, 10),
+            "recommendation": recommendation,
             "comment": random.choice(comment_pool),
             "mailing_list": "skip",
             "gender": random.choice(("male", "female")),
@@ -984,6 +987,18 @@ def prompt_rating(supplied: int | None) -> int:
         print("Enter a rating from 1 to 5.")
 
 
+def prompt_recommendation(supplied: int | None) -> int:
+    if supplied is not None:
+        if 1 <= supplied <= 10:
+            return supplied
+        raise ValueError("--recommendation must be from 1 to 10.")
+    while True:
+        recommendation = prompt_int("Recommendation score (1-10)", None)
+        if 1 <= recommendation <= 10:
+            return recommendation
+        print("Enter a recommendation score from 1 to 10.")
+
+
 def choose_mode(supplied: str | None) -> str:
     if supplied:
         return supplied
@@ -1009,6 +1024,7 @@ def prepare_batch(args: argparse.Namespace) -> tuple[Path, int]:
     default_time = default_latest_order.strftime("%H:%M")
     start_time = args.start_time or prompt_text("Time for highest order number (24-hour HH:MM)", default_time)
     rating = prompt_rating(args.rating)
+    recommendation = prompt_recommendation(args.recommendation)
     workers = prompt_int("Parallel browser count (maximum 10)", args.workers, 10)
     if not 1 <= workers <= 10:
         raise ValueError("Parallel browser count must be between 1 and 10.")
@@ -1020,10 +1036,11 @@ def prepare_batch(args: argparse.Namespace) -> tuple[Path, int]:
             raise ValueError(f"Output already exists; choose another path with --output: {output_path}")
 
     comments = load_comment_pool(args.comments_pool)
-    records = generate_batch_records(order_start, order_end, survey_code, visit_date, start_time, rating, comments)
+    records = generate_batch_records(order_start, order_end, survey_code, visit_date, start_time, rating, recommendation, comments)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Generated {len(records)} synthetic records in {output_path}.", flush=True)
+    print(f"Recommendation score {recommendation} will be used for every generated row.", flush=True)
     print("The highest order number gets this time; lower order numbers step backward by random 4-9 minute gaps.", flush=True)
     return output_path, workers
 
@@ -1040,6 +1057,7 @@ def main() -> int:
     parser.add_argument("--visit-date", help="Visit date for the highest order number (YYYY-MM-DD)")
     parser.add_argument("--start-time", "--latest-order-time", dest="start_time", help="Time for the highest order number (24-hour HH:MM)")
     parser.add_argument("--rating", type=int, help="Shared rating from 1 to 5 for all seven rating fields")
+    parser.add_argument("--recommendation", type=int, help="Shared recommendation score from 1 to 10 for the batch")
     parser.add_argument("--workers", type=int, help="Parallel browser count, from 1 to 10 (default: 10)")
     parser.add_argument("--audit", type=Path, default=Path("survey-audit.txt"), help="PII-free completion log")
     parser.add_argument("--stop-before-submit", action="store_true", help="Do not click the final demographics Next control")

@@ -33,6 +33,10 @@ on:
         required: true
         default: 4
         type: number
+      recommendation:
+        description: Shared recommendation score from 1 to 10
+        required: true
+        type: number
       workers:
         description: Parallel browser count (1 to 10)
         required: true
@@ -61,6 +65,7 @@ jobs:
       VISIT_DATE: ${{ inputs.visit_date }}
       LATEST_ORDER_TIME: ${{ inputs.latest_order_time }}
       RATING: ${{ inputs.rating }}
+      RECOMMENDATION: ${{ inputs.recommendation }}
       WORKERS: ${{ inputs.workers }}
     steps:
       - name: Check out source
@@ -124,6 +129,8 @@ jobs:
           datetime.strptime(os.environ["VISIT_DATE"], "%Y-%m-%d")
           datetime.strptime(os.environ["LATEST_ORDER_TIME"], "%H:%M")
           require(1 <= int(os.environ["RATING"]) <= 5, "Rating must be from 1 to 5.")
+          require(1 <= int(os.environ["RECOMMENDATION"]) <= 10,
+                  "Recommendation score must be from 1 to 10.")
           require(1 <= int(os.environ["WORKERS"]) <= 10, "Workers must be from 1 to 10.")
           print(f"Validated {count} rows for the authorized host {actual_host}.")
           PY
@@ -138,5 +145,6 @@ jobs:
             --visit-date "$VISIT_DATE" \
             --latest-order-time "$LATEST_ORDER_TIME" \
             --rating "$RATING" \
+            --recommendation "$RECOMMENDATION" \
             --workers "$WORKERS"
 
