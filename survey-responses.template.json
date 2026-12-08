@@ -1,0 +1,32 @@
+[
+  {
+    "consent": false,
+    "guardian_consent": false,
+    "survey_code": "",
+    "order_number": "",
+    "visit_date": "YYYY-MM-DD",
+    "order_time": "HH:MM",
+    "order_type": "take_away",
+    "received_order": "front_counter",
+    "companions": "alone",
+    "group_size": null,
+    "ratings": {
+      "overall": null,
+      "speed": null,
+      "friendliness": null,
+      "cleanliness": null,
+      "food_quality": null,
+      "food_taste": null,
+      "valued": null
+    },
+    "order_accurate": null,
+    "problems": null,
+    "problem_details": "",
+    "recommendation": null,
+    "comment": "",
+    "mailing_list": "skip",
+    "gender": "",
+    "age": null
+  }
+]
+
